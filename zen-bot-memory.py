@@ -8,7 +8,7 @@ import uuid
 #Setup llam3.2 with Ollama
 llm = ChatOllama(
     model="llama3.2:latest",
-    temperature=0.8
+    temperature=0.7
 )
 
 #Create a prompt template
@@ -44,21 +44,28 @@ chain = RunnableWithMessageHistory(
 #         return "Please enter a valid question."
 #     return response.content
 
-def chat_bot(question_input, history_state,session_id=str(uuid.uuid4())):
+def chat_bot(user_input, history_state,session_id=str(uuid.uuid4())):
+    #check for empty question
+    if not user_input or user_input.strip() == "":
+        error_message = "Please enter a valid question."
+        if history_state is None:
+            history_state = []
+            history_state.append((user_input, error_message))
+        return error_message, history_state, session_id
+    
+    #Process valid input
     session_id = str(session_id)  # Ensure session ID is a string
     response = chain.invoke(
-        {"question_input": question_input}, 
+        {"question_input": user_input}, 
         config={"configurable": {"session_id": session_id}}
-    ).content
-    
-    if question_input.strip() == "":
-        return "Please enter a valid question.", history_state
+    )
+    formatted_response = response.content if hasattr(response, 'content') else str(response)
     
     if history_state is None:
         history_state = []
-    history_state.append((question_input, response))
+    history_state.append((user_input, formatted_response))
     
-    return history_state, history_state, session_id
+    return formatted_response, history_state, session_id
 
 
 #Setup gradio interface
@@ -67,7 +74,7 @@ with gr.Blocks() as demo:
     gr.Markdown("## Hi There, How can I help you?")
     history_state = gr.State(value=None)
     session_id = gr.State(value=str(uuid.uuid4()))
-    question_input = gr.Textbox(label="Ask your question here")
+    question_input = gr.Textbox(label="Ask your question here", placeholder="Type your question and press submit")
     answer_output = gr.Textbox(label="Answer",interactive=False)
     submit_button = gr.Button("Submit")
 
